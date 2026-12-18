@@ -64,13 +64,13 @@ export default function TopicForm({ setResult }) {
   }
   return (
     <>
-      <form onSubmit={submit} className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
+      <div className="kicker">New study guide</div>
+      <form onSubmit={submit} className="editor">
         <h1 className="text-2xl font-bold">Create exam notes</h1>
         <p className="text-slate-600 mt-2 mb-5 text-sm">
-          10 credits per new topic and exam combination. Includes solved examples, diagrams, charts and
-          PDF.
+          Each new guide costs 10 credits. Saved guides open for free.
         </p>
-        <fieldset disabled={Boolean(status)} className="grid sm:grid-cols-2 gap-4">
+        <fieldset disabled={Boolean(status)} className="grid sm:grid-cols-2 gap-4 sheet">
           {[
             ["topic", "Topic", "Binary search", 180],
             ["classLevel", "Class or level", "Class 12", 80],
@@ -78,6 +78,7 @@ export default function TopicForm({ setResult }) {
           ].map(([field, label, placeholder, max]) => (
             <label key={field} className={field === "topic" ? "sm:col-span-2" : ""}>
               {label}
+              {field !== "topic" && <small> · Optional</small>}
               <input
                 className="block w-full mt-1.5 rounded-lg border border-slate-300 p-3"
                 required={field === "topic"}
@@ -89,13 +90,11 @@ export default function TopicForm({ setResult }) {
               />
             </label>
           ))}
-          <button
-            className="sm:col-span-2 rounded-lg bg-indigo-700 text-white py-3 disabled:opacity-60"
-            disabled={!form.topic.trim()}
-          >
+          <button className="sm:col-span-2 btn" disabled={!form.topic.trim()}>
             {status || "Generate notes"}
           </button>
         </fieldset>
+        {status && <div className="progress" role="status" aria-label="Generating notes" />}
         {definition && (
           <p aria-live="polite" className="mt-5 text-slate-700">
             {definition}

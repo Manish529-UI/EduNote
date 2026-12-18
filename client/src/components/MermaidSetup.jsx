@@ -2,7 +2,19 @@ import { useEffect, useState } from "react"
 import DOMPurify from "dompurify"
 import mermaid from "mermaid"
 
-mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false })
+mermaid.initialize({
+  theme: "base",
+  themeVariables: {
+    primaryColor: "#eff3e8",
+    primaryTextColor: "#183828",
+    primaryBorderColor: "#40735a",
+    lineColor: "#40735a",
+    secondaryColor: "#fff0cd",
+  },
+  startOnLoad: false,
+  securityLevel: "strict",
+  htmlLabels: false,
+})
 export default function MermaidSetup({ diagram }) {
   const [url, setUrl] = useState("")
   const [failed, setFailed] = useState(false)
