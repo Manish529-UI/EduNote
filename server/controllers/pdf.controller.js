@@ -1,239 +1,157 @@
-import PDFDocument from "pdfkit"
-
-export const pdfDownload = async (req, res) => {
-  const { result } = req.body;
-
-  if (!result) {
-    return res.status(400).json({ error: "No content provided" });
+import { createRequire } from "node:module"
+import Notes from "../models/notes.model.js"
+const require = createRequire(import.meta.url)
+const ink = "#172740",
+  blue = "#334FCB",
+  muted = "#4D607A"
+const clean = (value) =>
+  String(value ?? "")
+    .replace(/\*\*|`|⭐/g, "")
+    .replace(/→/g, "->")
+    .replace(/≤/g, "<=")
+    .replace(/≥/g, ">=")
+export async function pdfDownload(req, res) {
+  const noteId = req.body?.noteId
+  if (typeof noteId !== "string" || !/^[a-f0-9]{24}$/i.test(noteId)) return res.sendStatus(400)
+  const note = await Notes.findOne({ _id: noteId, user: req.userId }).lean()
+  if (!note) return res.sendStatus(404)
+  const { default: PDFDocument } = await import("pdfkit")
+  const doc = new PDFDocument({ size: "A4", margin: 48, info: { Title: note.topic, Author: "EduNote" } })
+  doc.registerFont(
+    "body",
+    require.resolve("@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff"),
+  )
+  doc.registerFont(
+    "bold",
+    require.resolve("@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff"),
+  )
+  doc.registerFont(
+    "hindi",
+    require.resolve("@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff"),
+  )
+  const width = doc.page.width - 96
+  let page = 0
+  function header() {
+    doc.font("bold").fillColor(blue).fontSize(9).text("EDUNOTE     /     STUDY GUIDE", 48, 28)
+    doc.fillColor(muted).text(String(++page), 520, 28, { width: 26, align: "right" })
+    doc.moveTo(48, 48).lineTo(547, 48).strokeColor("#CDD6EA").stroke()
+    doc.x = 48
+    doc.y = 64
   }
-
-  const doc = new PDFDocument({ margin: 50, size: "A4" });
-
-  res.setHeader("Content-Type", "application/pdf");
-  res.setHeader(
-    "Content-Disposition",
-    'attachment; filename="EduNote.pdf"'
-  );
-
-  doc.pipe(res);
-
-  // --- Color palette ---
-  const colors = {
-    primary: "#1a1a2e",
-    accent: "#6366f1",
-    accentLight: "#818cf8",
-    heading: "#1e293b",
-    subHeading: "#334155",
-    body: "#374151",
-    muted: "#6b7280",
-    divider: "#e2e8f0",
-    star: "#f59e0b",
-    bullet: "#6366f1",
-    bgLight: "#f8fafc",
-  };
-
-  // ==============================
-  // COVER PAGE
-  // ==============================
-
-  // Top accent bar
-  doc.rect(0, 0, doc.page.width, 6).fill(colors.accent);
-
-  // Brand name
-  doc.moveDown(8);
-  doc.fontSize(42).fillColor(colors.primary).text("EduNote", { align: "center" });
-  doc.moveDown(0.3);
-
-  // Tagline
-  doc.fontSize(14).fillColor(colors.muted).text(
-    "AI-Powered Exam Notes & Revision",
-    { align: "center" }
-  );
-
-  // Divider line
-  doc.moveDown(2);
-  const dividerY = doc.y;
-  doc.moveTo(150, dividerY).lineTo(doc.page.width - 150, dividerY)
-    .strokeColor(colors.accent).lineWidth(2).stroke();
-
-  // Topic title
-  doc.moveDown(2);
-  doc.fontSize(22).fillColor(colors.heading).text(
-    result.subTopics ? Object.values(result.subTopics).flat().join(", ").substring(0, 80) || "Exam Notes" : "Exam Notes",
-    { align: "center" }
-  );
-
-  // Importance badge
-  doc.moveDown(1.5);
-  doc.fontSize(16).fillColor(colors.star).text(
-    `Importance: ${result.importance || "N/A"}`,
-    { align: "center" }
-  );
-
-  // Date
-  doc.moveDown(3);
-  doc.fontSize(11).fillColor(colors.muted).text(
-    `Generated on ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`,
-    { align: "center" }
-  );
-
-  // Bottom accent bar on cover
-  doc.rect(0, doc.page.height - 6, doc.page.width, 6).fill(colors.accent);
-
-  // --- Helper functions ---
-  const addPageFooter = () => {
-    const bottom = doc.page.height - 30;
-    doc.fontSize(8).fillColor(colors.muted)
-      .text("EduNote — AI-Powered Exam Notes", 50, bottom, { align: "left", lineBreak: false })
-      .text(`Page ${doc.bufferedPageRange().start + doc.bufferedPageRange().count}`, 0, bottom, { align: "right" });
-  };
-
-  const addSectionHeading = (title) => {
-    if (doc.y > doc.page.height - 120) {
-      doc.addPage();
-    }
-    doc.moveDown(1.2);
-    // Section accent bar
-    doc.rect(50, doc.y, 4, 22).fill(colors.accent);
-    doc.fontSize(18).fillColor(colors.heading).text(`  ${title}`, 56, doc.y + 2);
-    doc.moveDown(0.3);
-    // Underline
-    const lineY = doc.y;
-    doc.moveTo(50, lineY).lineTo(doc.page.width - 50, lineY)
-      .strokeColor(colors.divider).lineWidth(1).stroke();
-    doc.moveDown(0.6);
-  };
-
-  const addSubHeading = (title) => {
-    if (doc.y > doc.page.height - 100) {
-      doc.addPage();
-    }
-    doc.moveDown(0.6);
-    doc.fontSize(14).fillColor(colors.subHeading).text(title, { continued: false });
-    doc.moveDown(0.3);
-  };
-
-  const addBulletPoint = (text, indent = 0) => {
-    if (doc.y > doc.page.height - 60) {
-      doc.addPage();
-    }
-    const cleanText = text.replace(/[#*`]/g, "").replace(/\\n/g, " ").trim();
-    if (!cleanText) return;
-
-    const xPos = 60 + indent;
-    const bulletChar = indent > 0 ? "◦" : "•";
-
-    doc.fontSize(11).fillColor(colors.bullet).text(bulletChar, xPos, doc.y, {
-      continued: true,
-      lineBreak: false,
-    });
-    doc.fillColor(colors.body).text(`  ${cleanText}`, {
-      width: doc.page.width - xPos - 70,
-      lineGap: 3,
-    });
-    doc.moveDown(0.15);
-  };
-
-  const addBodyText = (text) => {
-    if (!text) return;
-    const cleanText = text.replace(/\\n/g, "\n").replace(/[#*`]/g, "").trim();
-    const lines = cleanText.split("\n").filter(l => l.trim());
-
-    lines.forEach(line => {
-      if (doc.y > doc.page.height - 60) {
-        doc.addPage();
-      }
-      const trimmed = line.trim();
-      // Check if line looks like a bullet
-      if (trimmed.startsWith("-") || trimmed.startsWith("•") || trimmed.startsWith("*")) {
-        addBulletPoint(trimmed.replace(/^[-•*]\s*/, ""));
-      } else if (trimmed.length > 0) {
-        doc.fontSize(11).fillColor(colors.body).text(trimmed, 60, doc.y, {
-          width: doc.page.width - 120,
+  doc.on("pageAdded", header)
+  header()
+  res.type("application/pdf").attachment("EduNote.pdf")
+  doc.on("error", () => res.destroy())
+  doc.pipe(res)
+  function room(height) {
+    if (doc.y + height > 785) doc.addPage()
+  }
+  function text(value, size = 10, strong = false, color = ink) {
+    room(size >= 13 ? 75 : 30)
+    const parts = clean(value)
+      .split(/([\u0900-\u097F\u200c\u200d]+)/)
+      .filter(Boolean)
+    parts.forEach((part, i) =>
+      doc
+        .font(/[\u0900-\u097F]/.test(part) ? "hindi" : strong ? "bold" : "body")
+        .fontSize(size)
+        .fillColor(color)
+        .text(part, i ? undefined : 48, undefined, {
+          width,
           lineGap: 3,
-        });
-        doc.moveDown(0.3);
+          continued: i < parts.length - 1,
+        }),
+    )
+    doc.y += 6
+  }
+  const title = (s) => text(s, 14, true, blue)
+  text(note.topic, 21, true)
+  text([note.classLevel, note.examType].filter(Boolean).join("  /  "), 10, false, muted)
+  const c = note.content
+  for (const line of String(c.notes ?? (typeof c === "string" ? c : ""))
+    .split("\n")
+    .filter(Boolean)) {
+    if (line.startsWith("#")) title(line.replace(/^#+\s*/, ""))
+    else text(line)
+  }
+  if (c.diagram?.labels?.length) {
+    room(c.diagram.labels.length * 45 + 50)
+    title("Concept diagram  /  " + c.diagram.type)
+    const labels = c.diagram.labels
+    const map = c.diagram.type === "mindmap"
+    room(labels.length * 45)
+    labels.forEach((label, i) => {
+      const y = doc.y,
+        x = map && i ? 95 : 48
+      if (i) {
+        const mid = map ? 72 : 290
+        doc.moveTo(mid, y - 15).lineTo(mid, map ? y + 14 : y - 3)
+        if (map) doc.lineTo(x, y + 14)
+        doc.strokeColor(blue).stroke()
+        if (!map)
+          doc
+            .moveTo(mid - 4, y - 6)
+            .lineTo(mid, y)
+            .lineTo(mid + 4, y - 6)
+            .fill(blue)
       }
-    });
-  };
-
-  // ==============================
-  // CONTENT PAGES
-  // ==============================
-
-  doc.addPage();
-
-  // --- Sub Topics ---
-  addSectionHeading("Sub Topics");
-
-  if (result.subTopics) {
-    Object.entries(result.subTopics).forEach(([star, topics]) => {
-      const starLabel = star.includes("⭐⭐⭐")
-        ? "⭐⭐⭐ Frequently Asked"
-        : star.includes("⭐⭐")
-        ? "⭐⭐ Important"
-        : "⭐ Very Important";
-      addSubHeading(starLabel);
-      if (Array.isArray(topics)) {
-        topics.forEach((t) => addBulletPoint(t));
-      }
-    });
+      doc.roundedRect(x, y, 547 - x, 30, 5).fill("#EAF0FF")
+      doc
+        .font("bold")
+        .fontSize(10)
+        .fillColor(ink)
+        .text(clean(label), x + 6, y + 7, { width: 535 - x, align: "center" })
+      doc.y = y + 45
+    })
+    if (c.diagram.type === "sequence")
+      c.diagram.messages?.forEach((action, i) =>
+        text(labels[i] + " -> " + labels[i + 1] + " / " + action),
+      )
+  } else if (c.diagram?.data) {
+    title("Diagram reference")
+    text(c.diagram.data)
   }
-
-  // --- Notes ---
-  addSectionHeading("Notes");
-  addBodyText(result.notes);
-
-  // --- Revision Points ---
-  if (result.revisionPoints && result.revisionPoints.length > 0) {
-    addSectionHeading("Quick Revision Points");
-    result.revisionPoints.forEach((p) => addBulletPoint(p));
-  }
-
-  // --- Questions ---
-  addSectionHeading("Important Questions");
-
-  if (result.questions) {
-    if (result.questions.short && result.questions.short.length > 0) {
-      addSubHeading("Short Answer Questions");
-      result.questions.short.forEach((q, i) => {
-        addBulletPoint(`Q${i + 1}. ${q}`);
-      });
-    }
-
-    if (result.questions.long && result.questions.long.length > 0) {
-      addSubHeading("Long Answer Questions");
-      result.questions.long.forEach((q, i) => {
-        addBulletPoint(`Q${i + 1}. ${q}`);
-      });
-    }
-
-    if (result.questions.diagram) {
-      addSubHeading("Diagram Based Question");
-      addBulletPoint(result.questions.diagram);
+  for (const chart of c.charts || []) {
+    if (!Array.isArray(chart.data)) continue
+    title(chart.title)
+    const max = Math.max(1, ...chart.data.map((p) => Number(p.value) || 0))
+    for (const point of chart.data) {
+      room(45)
+      text(point.name + "   /   " + point.value)
+      doc.rect(48, doc.y, width, 5).fill("#EAF0FF")
+      doc.rect(48, doc.y, (width * Math.max(0, Number(point.value) || 0)) / max, 5).fill(blue)
+      doc.y += 16
     }
   }
-
-  // --- Footer on all pages ---
-  const range = doc.bufferedPageRange();
-  for (let i = range.start; i < range.start + range.count; i++) {
-    doc.switchToPage(i);
-    if (i === 0) continue; // skip cover page footer
-
-    // Bottom line
-    doc.moveTo(50, doc.page.height - 40)
-      .lineTo(doc.page.width - 50, doc.page.height - 40)
-      .strokeColor(colors.divider).lineWidth(0.5).stroke();
-
-    doc.fontSize(8).fillColor(colors.muted)
-      .text("EduNote — AI-Powered Exam Notes", 50, doc.page.height - 30, {
-        lineBreak: false,
-      });
-    doc.fontSize(8).fillColor(colors.muted)
-      .text(`Page ${i}`, doc.page.width - 100, doc.page.height - 30, {
-        lineBreak: false,
-      });
-  }
-
-  doc.end();
-}
+  title("Exam practice")
+  for (const q of [
+    ...(c.questions?.short || []),
+    ...(c.questions?.long || []),
+    c.questions?.diagram,
+  ].filter(Boolean))
+    text("- " + q)
+  title("Last-minute revision")
+  if (c.revision?.length) {
+    for (const [i, row] of c.revision.entries()) {
+      doc.fontSize(10)
+      const h =
+        Math.max(
+          doc.font("bold").heightOfString(row.term, { width: 132 }),
+          doc.font("body").heightOfString(row.recall, { width: 330 }),
+        ) + 18
+      room(h)
+      const y = doc.y
+      doc.rect(48, y, width, h).fill(i % 2 ? "#F6F8FC" : "#EAF0FF")
+      doc
+        .fillColor(blue)
+        .font("bold")
+        .text(row.term, 56, y + 7, { width: 132 })
+      doc
+        .fillColor(ink)
+        .font("body")
+        .text(row.recall, 205, y + 7, { width: 330 })
+      doc.y = y + h
+    }
+  } else for (const point of c.revisionPoints || []) text("- " + point)
+  doc.end()
+}

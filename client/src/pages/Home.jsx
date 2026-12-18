@@ -30,7 +30,7 @@ function Home() {
                 textShadow: "0 18px 40px rgba(0,0,0,0.25)",
               }}
             >
-              Create Smart <br /> AI Notes in Seconds
+              Create Smart <br /> AI Study Notes
 
 
             </motion.h1>
@@ -44,9 +44,7 @@ function Home() {
                 textShadow: "0 18px 40px rgba(0,0,0,0.25)",
               }}
             >
-              Generate exam-focused notes, project documentation,
-              flow diagrams and revision-ready content using AI —
-              faster, cleaner and smarter.
+              Start with 50 free credits for five complete study guides. Every guide includes solved examples, visuals and a printable PDF.
 
             </motion.p>
             
@@ -100,7 +98,7 @@ function Home() {
       {/* bottom */}
       <section className='max-w-6xl mx-auto px-8 py-32 grid grid-cols-1 md:grid-cols-4 gap-10'>
         <Feature icon="📘" title="Exam Notes" des="High-yield exam-oriented notes with revision points."/>
-        <Feature icon="📂" title="Project Notes" des="Well-structured content for assignments and projects." />
+        <Feature icon="📂" title="Study library" des="Group notes into folders and save diagrams for revision." />
         <Feature icon="📊" title="Diagrams" des="Auto-generated visual diagrams for clarity." />
         <Feature icon="⬇️" title="PDF Download" des="Download clean, printable PDFs instantly." />
 

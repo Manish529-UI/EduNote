@@ -1,110 +1,115 @@
-import Razorpay from "razorpay";
-import crypto from "crypto";
-import UserModel from "../models/user.model.js";
-import dotenv from "dotenv";
-dotenv.config();
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import mongoose from "mongoose"
+import User from "../models/user.model.js"
+import Order from "../models/order.model.js"
 
-if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-  throw new Error("Razorpay KEY_ID or KEY_SECRET missing in .env");
+const plans = new Map([
+  [100, 50],
+  [200, 120],
+  [500, 300],
+])
+const validId = (value, prefix) =>
+  typeof value === "string" && value.startsWith(prefix + "_") && /^[a-z]+_[a-zA-Z0-9]{1,64}$/.test(value)
+export function signed(body, signature, secret) {
+  if (!secret || typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature)) return false
+  return timingSafeEqual(
+    createHmac("sha256", secret).update(body).digest(),
+    Buffer.from(signature, "hex"),
+  )
 }
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+async function razorpay(path, body) {
+  const { RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: key } = process.env
+  if (!id || !key) throw new Error("Payment configuration")
+  const response = await fetch("https://api.razorpay.com/v1/" + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Basic " + Buffer.from(id + ":" + key).toString("base64"),
+    },
+    signal: AbortSignal.timeout(9000),
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error("Razorpay unavailable")
+  return response.json()
+}
 
-const CREDIT_MAP = {
-  100: 50,
-  200: 120,
-  500: 300,
-};
+export async function createCreditsOrder(req, res) {
+  const price = req.body?.amount
+  const credits = plans.get(price)
+  if (!credits) return res.status(400).json({ message: "Invalid credit plan" })
+  const amount = price * 100,
+    currency = "INR"
+  const order = await razorpay("orders", { amount, currency, receipt: randomUUID() })
+  if (!validId(order.id, "order") || order.amount !== amount || order.currency !== currency)
+    return res.status(502).json({ message: "Order mismatch" })
+  await Order.create({ user: req.userId, orderId: order.id, amount, currency, credits })
+  res.json({ orderId: order.id, amount, currency, keyId: process.env.RAZORPAY_KEY_ID, credits })
+}
 
-/**
- * POST /api/credit/order
- * Creates a Razorpay order and returns the details needed by the frontend checkout.
- */
-export const createCreditsOrder = async (req, res) => {
-  try {
-    const userId = req.userId;
-    const { amount } = req.body;
-
-    if (!CREDIT_MAP[amount]) {
-      return res.status(400).json({ message: "Invalid credit plan" });
+export async function settle(order, payment) {
+  if (
+    !validId(payment?.id, "pay") ||
+    payment.order_id !== order.orderId ||
+    payment.amount !== order.amount ||
+    payment.currency !== order.currency ||
+    payment.status !== "captured" ||
+    payment.captured !== true
+  )
+    throw Object.assign(new Error("Payment mismatch"), { status: 400 })
+  return mongoose.connection.transaction(async (session) => {
+    const claimed = await Order.findOneAndUpdate(
+      { _id: order._id, paidAt: null },
+      { $set: { paymentId: payment.id, paidAt: new Date() } },
+      { session, returnDocument: "after" },
+    )
+    if (!claimed) {
+      const replay = await Order.exists({ _id: order._id, paymentId: payment.id }).session(session)
+      if (!replay) throw Object.assign(new Error("Order already settled"), { status: 409 })
+      return (await User.findById(order.user).session(session).select("credits")).credits
     }
+    const user = await User.findByIdAndUpdate(
+      claimed.user,
+      { $inc: { credits: claimed.credits }, $set: { isCreditAvailable: true } },
+      { returnDocument: "after", session },
+    )
+      .select("credits")
+      .orFail()
+    return user.credits
+  })
+}
 
-    const order = await razorpay.orders.create({
-      amount: amount * 100, // Razorpay expects paise
-      currency: "INR",
-      receipt: `credits_${userId}_${Date.now()}`,
-      notes: {
-        userId,
-        credits: String(CREDIT_MAP[amount]),
-      },
-    });
+export async function verifyPayment(req, res) {
+  const { razorpay_order_id: id, razorpay_payment_id: pid, razorpay_signature: sig } = req.body || {}
+  if (!validId(id, "order") || !validId(pid, "pay")) return res.sendStatus(400)
+  const order = await Order.findOne({ orderId: id, user: req.userId }).lean()
+  if (!order || !signed(order.orderId + "|" + pid, sig, process.env.RAZORPAY_KEY_SECRET))
+    return res.sendStatus(400)
+  const payment = await razorpay("payments/" + pid)
+  if (payment.id !== pid) return res.sendStatus(400)
+  if (payment.status === "authorized") return res.status(202).json({ pending: true })
+  res.json({ success: true, credits: await settle(order, payment) })
+}
 
-    res.status(200).json({
-      orderId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: process.env.RAZORPAY_KEY_ID,
-      credits: CREDIT_MAP[amount],
-    });
-  } catch (error) {
-    console.error("Razorpay order error:", error.message);
-    res.status(500).json({ message: "Failed to create Razorpay order" });
-  }
-};
+export async function webhook(req, res) {
+  if (
+    !Buffer.isBuffer(req.body) ||
+    !signed(req.body, req.get("x-razorpay-signature"), process.env.RAZORPAY_WEBHOOK_SECRET)
+  )
+    return res.sendStatus(400)
+  const body = JSON.parse(req.body.toString("utf8"))
+  if (body.event !== "payment.captured") return res.sendStatus(204)
+  const payment = body.payload?.payment?.entity
+  if (!validId(payment?.order_id, "order")) return res.sendStatus(400)
+  const order = await Order.findOne({ orderId: payment.order_id }).lean()
+  if (!order) return res.sendStatus(204)
+  await settle(order, payment)
+  res.sendStatus(204)
+}
 
-/**
- * POST /api/credit/verify
- * Verifies the Razorpay payment signature and credits the user.
- */
-export const verifyPayment = async (req, res) => {
-  try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount } = req.body;
-    const userId = req.userId;
-
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return res.status(400).json({ message: "Missing payment details" });
-    }
-
-    // Verify signature
-    const expectedSignature = crypto
-      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest("hex");
-
-    if (expectedSignature !== razorpay_signature) {
-      return res.status(400).json({ message: "Payment verification failed" });
-    }
-
-    // Signature valid — credit the user
-    const creditsToAdd = CREDIT_MAP[amount];
-
-    if (!creditsToAdd) {
-      return res.status(400).json({ message: "Invalid credit amount" });
-    }
-
-    const user = await UserModel.findByIdAndUpdate(
-      userId,
-      {
-        $inc: { credits: creditsToAdd },
-        $set: { isCreditAvailable: true },
-      },
-      { new: true }
-    );
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Payment verified & credits added",
-      credits: user.credits,
-    });
-  } catch (error) {
-    console.error("Payment verification error:", error.message);
-    res.status(500).json({ message: "Payment verification failed" });
-  }
-};
+export async function orderStatus(req, res) {
+  if (!validId(req.params.id, "order")) return res.sendStatus(400)
+  const order = await Order.findOne({ user: req.userId, orderId: req.params.id }).select("paidAt").lean()
+  if (!order) return res.sendStatus(404)
+  res.json({ paid: Boolean(order.paidAt) })
+}

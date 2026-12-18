@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { FiLock, FiEye, FiEyeOff, FiCheckCircle, FiAlertCircle, FiArrowLeft } from 'react-icons/fi';
-import axios from 'axios';
-import { serverUrl } from '../App';
+import {api} from '../services/api';
 
 function ResetPassword() {
   const { token } = useParams();
@@ -49,7 +48,7 @@ function ResetPassword() {
     setLoading(true);
 
     try {
-      const response = await axios.post(`${serverUrl}/api/auth/reset-password`, {
+      const response = await api.post(`/api/auth/reset-password`, {
         token,
         password,
         confirmPassword

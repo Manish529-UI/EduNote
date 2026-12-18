@@ -2,25 +2,14 @@ import React from 'react'
 import { motion } from "motion/react"
 import logo from "../assets/logo.png"
 import { useNavigate } from 'react-router-dom'
-import { useDispatch } from 'react-redux'
-import axios from 'axios'
-import { serverUrl } from '../App'
-import { setUserData } from '../redux/userSlice'
+
+import {signOut} from '../services/api'
 function Footer() {
     const navigate = useNavigate()
-     const dispatch = useDispatch()
-        const handleSignOut = async () => {
-            try {
-                await axios.get(serverUrl+ "/api/auth/logout" , {withCredentials:true})
-                dispatch(setUserData(null))
-                navigate("/auth")
-                
-                
-            } catch (error) {
-                console.log(error)
-            }
-        }
-  return (
+     const handleSignOut = async () => {
+        try {await signOut()} finally {navigate("/auth")}
+    }
+    return (
     <motion.div 
     initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}

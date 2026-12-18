@@ -1,228 +1,111 @@
-import React, { useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import MermaidSetup from './MermaidSetup';
-import RechartSetUp from './RechartSetUp';
-import { downloadPdf } from '../services/api';
-const markDownComponent = {
-    h1: ({ children }) => (
-        <h1 className="text-2xl font-bold text-indigo-700 mt-6 mb-4 border-b border-indigo-100 pb-2">
-            {children}
-        </h1>
-    ),
-    h2: ({ children }) => (
-        <h2 className="text-xl font-bold text-indigo-600 mt-6 mb-3 border-b border-gray-100 pb-1">
-            {children}
-        </h2>
-    ),
-    h3: ({ children }) => (
-        <h3 className="text-lg font-bold text-gray-900 mt-4 mb-2">
-            {children}
-        </h3>
-    ),
-    h4: ({ children }) => (
-        <h4 className="text-base font-semibold text-gray-800 mt-3 mb-1">
-            {children}
-        </h4>
-    ),
-    p: ({ children }) => (
-        <p className="text-gray-700 leading-relaxed mb-3">
-            {children}
-        </p>
-    ),
-    strong: ({ children }) => (
-        <strong className="font-semibold text-gray-900">
-            {children}
-        </strong>
-    ),
-    ul: ({ children }) => (
-        <ul className="list-disc ml-6 space-y-1.5 text-gray-700 mb-4">
-            {children}
-        </ul>
-    ),
-    li: ({ children }) => (
-        <li className="marker:text-gray-400 pl-1 leading-relaxed">{children}</li>
-    ),
-    code: ({ children }) => (
-        <code className="bg-gray-100 text-indigo-700 px-1.5 py-0.5 rounded text-sm font-mono">
-            {children}
-        </code>
-    )
+import { lazy, Suspense, useState } from "react"
+import Markdown from "react-markdown"
+import { downloadPdf } from "../services/api"
+const Mermaid = lazy(() => import("./MermaidSetup"))
+const Charts = lazy(() => import("./RechartSetUp"))
+const components = {
+  h2: ({ children }) => <h2 className="font-bold text-xl text-indigo-800 mt-7 mb-3">{children}</h2>,
+  h3: ({ children }) => <h3 className="font-semibold mt-4 mb-2">{children}</h3>,
+  ul: ({ children }) => <ul className="list-disc ml-6 space-y-2">{children}</ul>,
+  p: ({ children }) => <p className="mb-3">{children}</p>,
+  img: () => null,
+  a: ({ children }) => <span>{children}</span>,
 }
-function FinalResult({ result }) {
-    const [quickRevision, setQuickRevision] = useState(false);
-    if (
-        !result ||
-        !result.subTopics ||
-        !result.questions ||
-        !result.questions.short ||
-        !result.questions.long ||
-        !result.revisionPoints
-    ) {
-        return null;
-    }
-
-    const formatNotes = (notes) => {
-        if (!notes || typeof notes !== "string") return "";
-        let cleaned = notes
-            .replace(/\\r\\n/g, "\n")
-            .replace(/\\n/g, "\n");
-        // Ensure priority category headings start with markdown ## if missing
-        cleaned = cleaned.replace(/^([ \t]*)(⭐+ [^\n]+)/gm, "$1## $2");
-        return cleaned;
-    };
-
-    const formattedNotes = formatNotes(result.notes);
-
-    return (
-        <div className='mt-6 p-3 space-y-10 bg-white'>
-
-            <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-4'>
-
-                <h2 className='text-3xl font-bold
-          bg-gradient-to-r from-indigo-600 to-purple-600
-          bg-clip-text text-transparent'>
-                    📘 Generated Notes
-                </h2>
-
-                <div className='flex gap-3'>
-                    <button onClick={() => setQuickRevision(!quickRevision)} className={`
-              px-4 py-2 rounded-lg text-sm font-medium transition
-              ${quickRevision
-                            ? "bg-green-600 text-white"
-                            : "bg-green-100 text-green-700 hover:bg-green-200"}
-            `}>  {quickRevision ? "Exit Revision Mode" : "Quick Revision (5 min)"}</button>
-                    <button onClick={()=>downloadPdf(result)}
-                    className='px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700'>
-                        ⬇️ Download PDF
-                    </button>
-                </div>
-            </div>
-
-
-            {!quickRevision && <section>
-
-                <SectionHeader icon="⭐" title="Sub Topics" color="indigo" />
-                {
-                    Object.entries(result.subTopics).map(([star, topics]) => (
-                        <div key={star} className='mb-3
-              '>
-
-                            <p className='font-medium text-indigo-600 mb-1'>
-                                {star} Priority
-                            </p>
-                            <ul className='list-disc ml-6 text-gray-700'>
-                                {topics.map((t, i) => (
-                                    <li key={i}>{t}</li>
-                                ))}
-                            </ul>
-                        </div>
-                    ))
-                }
-            </section>}
-
-
-            {!quickRevision && <section>
-                <SectionHeader icon="📝" title="Detailed Notes" color="purple" />
-                <div className='bg-white border border-gray-200 rounded-xl p-6'>
-                    <ReactMarkdown components={markDownComponent}>
-                        {formattedNotes}
-                    </ReactMarkdown>
-                </div>
-            </section>}
-
-
-            {quickRevision &&
-                <section className='rounded-xl bg-gradient-to-r from-green-100 to-green-50 border border-green-200 p-6'>
-                    <h3 className='font-bold text-green-700 mb-3 text-lg'>
-                        ⚡ Exam Quick Revision Points
-                    </h3>
-                    <ul className='list-disc ml-6 space-y-1 text-gray-800'>
-                        {result.revisionPoints.map((p, i) => (
-                            <li key={i}>{p}</li>
-                        ))}
-                    </ul>
-                </section>}
-
-
-            {result.diagram?.data && <section>
-                <SectionHeader icon="📊" title="Diagram" color="cyan" />
-
-                <MermaidSetup diagram={result.diagram?.data} />
-                <p className="mt-3 text-xs text-gray-500 italic">
-                    ℹ️ If you need this diagram for future reference or revision,
-                    you can save it by taking a screenshot.
-                </p>
-
-            </section>}
-
-
-            {result.charts?.length > 0 &&
-                <section>
-                    <SectionHeader icon="📈" title="Visual Charts" color="indigo" />
-                    <RechartSetUp charts={result.charts} />
-                    <p className="mt-3 text-xs text-gray-500 italic">
-                        ℹ️ If you need this Chart for future reference or revision,
-                        you can save it by taking a screenshot.
-                    </p>
-
-                </section>}
-
-            {result.charts && result.charts.length === 0 && (
-                <p className="text-sm text-gray-400 italic">
-                    📉 Charts are not relevant for this topic.
-                </p>
-            )}
-
-
-            <section>
-                <SectionHeader icon="❓" title="Important Questions" color="rose" />
-
-                <p className='font-medium'>Short Questions:</p>
-                <ul className='list-disc ml-6 text-gray-700'>
-                    {result.questions.short.map((q, i) => (
-                        <li key={i}>{q}</li>
+export default function FinalResult({ result, topic, noteId }) {
+  const [quick, setQuick] = useState(false)
+  const [pdf, setPdf] = useState("")
+  const full = typeof result === "string" ? result : result?.notes
+  const questions = result?.questions
+  return (
+    <article className="my-5 p-5 md:p-8 rounded-2xl bg-white border border-gray-200 leading-relaxed space-y-6 break-words">
+      <div className="flex flex-wrap gap-4 items-center">
+        <h1 className="text-2xl font-bold mr-auto">{topic}</h1>
+        {!!result?.revisionPoints?.length && (
+          <button className="text-indigo-700" onClick={() => setQuick(!quick)}>
+            {quick ? "Full notes" : "Quick revision"}
+          </button>
+        )}
+        <button
+          disabled={pdf === "busy"}
+          className="bg-indigo-700 text-white rounded-lg px-4 py-2"
+          onClick={async () => {
+            setPdf("busy")
+            try {
+              await downloadPdf(noteId)
+              setPdf("")
+            } catch {
+              setPdf("Please retry your download.")
+            }
+          }}
+        >
+          {pdf === "busy" ? "Preparing…" : "Download PDF"}
+        </button>
+      </div>
+      {pdf && pdf !== "busy" && <p role="alert">{pdf}</p>}
+      {!quick && (
+        <Markdown skipHtml components={components}>
+          {typeof full === "string" ? full : "This older note has no text section."}
+        </Markdown>
+      )}
+      <Suspense fallback={<p>Loading visuals…</p>}>
+        {result.diagram?.data && (
+          <section>
+            <h2 className="font-bold mb-3">Concept diagram</h2>
+            <Mermaid diagram={result.diagram.data} />
+          </section>
+        )}
+        {result.charts?.length > 0 && <Charts charts={result.charts} />}
+      </Suspense>
+      {!quick && questions && (
+        <section>
+          <h2 className="font-bold text-xl text-indigo-800">
+            {result.revision ? "PYQ-style practice" : "Practice questions"}
+          </h2>
+          {["short", "long"].map(
+            (kind) =>
+              Array.isArray(questions[kind]) && (
+                <div key={kind}>
+                  <h3 className="font-semibold mt-4 capitalize">{kind} answers</h3>
+                  <ol className="list-decimal ml-5">
+                    {questions[kind].map((q, i) => (
+                      <li key={i}>{String(q)}</li>
                     ))}
-                </ul>
-
-
-                <p className='font-medium mt-4'>Long Questions:</p>
-                <ul className='list-disc ml-6 text-gray-700'>
-                    {result.questions.long.map((q, i) => (
-                        <li key={i}>{q}</li>
-                    ))}
-                </ul>
-                <p className='font-medium mt-4'>Diagram Question:</p>
-                <ul className='list-disc ml-6 text-gray-700'>
-                    <li>{result.questions.diagram}</li>
-                </ul>
-
-            </section>
-
-        </div>
-    )
+                  </ol>
+                </div>
+              ),
+          )}
+          {questions.diagram && <p className="mt-3">{String(questions.diagram)}</p>}
+        </section>
+      )}
+      {result.revisionPoints?.length > 0 && (
+        <section>
+          <h2 className="text-xl font-bold text-indigo-800 mb-4">Last-minute revision</h2>
+          {Array.isArray(result.revision) ? (
+            <table className="text-left w-full">
+              <thead className="bg-slate-900 text-white">
+                <tr>
+                  <th className="p-3">Concept</th>
+                  <th className="p-3">Recall</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.revision.map((row, i) => (
+                  <tr key={i} className="odd:bg-indigo-50">
+                    <th className="p-3 align-top">{row.term}</th>
+                    <td className="p-3">{row.recall}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <ul>
+              {result.revisionPoints.map((p, i) => (
+                <li key={i}>{String(p)}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </article>
+  )
 }
-
-
-function SectionHeader({ icon, title, color }) {
-    const colors = {
-        indigo: "from-indigo-100 to-indigo-50 text-indigo-700",
-        purple: "from-purple-100 to-purple-50 text-purple-700",
-        blue: "from-blue-100 to-blue-50 text-blue-700",
-        green: "from-green-100 to-green-50 text-green-700",
-        cyan: "from-cyan-100 to-cyan-50 text-cyan-700",
-        rose: "from-rose-100 to-rose-50 text-rose-700",
-    };
-    return (
-        <div className={`
-        mb-4 px-4 py-2 rounded-lg
-        bg-gradient-to-r ${colors[color]}
-        font-semibold flex items-center gap-2
-      `}>
-            <span>{icon}</span>
-            <span>{title}</span>
-        </div>
-
-    )
-}
-
-export default FinalResult

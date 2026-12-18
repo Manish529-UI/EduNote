@@ -2,10 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiAlertCircle, FiCheckCircle, FiArrowRight, FiArrowLeft } from 'react-icons/fi';
-import axios from 'axios';
-import { useDispatch } from 'react-redux';
-import { setUserData } from '../redux/userSlice';
-import { serverUrl } from '../App';
+import {api, warmLogin, googleEnabled, signInGoogle, startPasswordSession} from '../services/api';
 
 function Auth() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -13,7 +10,7 @@ function Auth() {
   const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'forgot'
 
   const navigate = useNavigate();
-  const dispatch = useDispatch();
+
 
   // Form states
   const [name, setName] = useState('');
@@ -29,6 +26,10 @@ function Auth() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  useEffect(()=>{
+    if(googleEnabled)import("../services/firebase").catch(()=>{})
+  },[])
 
   // Sync mode with URL search params
   useEffect(() => {
@@ -86,26 +87,18 @@ function Auth() {
     setLoading(true);
 
     try {
-      const response = await axios.post(
-        `${serverUrl}/api/auth/register`,
+      const response = await api.post(
+        `/api/auth/register`,
         {
           name: name.trim(),
           email: email.trim().toLowerCase(),
           password,
           confirmPassword
-        },
-        { withCredentials: true }
+        }
       );
 
-      if (response.data.token) {
-        localStorage.setItem('token', response.data.token);
-      }
-      setSuccess('Account created successfully! Redirecting...');
-      dispatch(setUserData(response.data.user));
-
-      setTimeout(() => {
-        navigate('/', { replace: true });
-      }, 1000);
+      startPasswordSession(response.data)
+      navigate('/', { replace: true })
     } catch (err) {
       const msg = err.response?.data?.message || 'Registration failed. Please try again.';
       setError(msg);
@@ -131,26 +124,18 @@ function Auth() {
     setLoading(true);
 
     try {
-      const response = await axios.post(
-        `${serverUrl}/api/auth/login`,
+      const response = await api.post(
+        `/api/auth/login`,
         {
           email: email.trim().toLowerCase(),
           password
-        },
-        { withCredentials: true }
+        }
       );
 
-      if (response.data.token) {
-        localStorage.setItem('token', response.data.token);
-      }
-      setSuccess('Logged in successfully! Redirecting...');
-      dispatch(setUserData(response.data.user));
-
-      setTimeout(() => {
-        navigate('/', { replace: true });
-      }, 800);
+      startPasswordSession(response.data)
+      navigate('/', { replace: true })
     } catch (err) {
-      const msg = err.response?.data?.message || 'Invalid email or password.';
+      const msg = err.response?.data?.message || 'Could not reach EduNote. Please retry.';
       setError(msg);
     } finally {
       setLoading(false);
@@ -170,10 +155,9 @@ function Auth() {
     setLoading(true);
 
     try {
-      const response = await axios.post(
-        `${serverUrl}/api/auth/forgot-password`,
-        { email: email.trim().toLowerCase() },
-        { withCredentials: true }
+      const response = await api.post(
+        `/api/auth/forgot-password`,
+        { email: email.trim().toLowerCase() }
       );
 
       setSuccess(
@@ -312,9 +296,19 @@ function Auth() {
               )}
             </AnimatePresence>
 
-            {/* FORMS */}
+             {googleEnabled && mode !== 'forgot' && <button type="button" disabled={loading}
+              onPointerEnter={warmLogin} onFocus={warmLogin}
+              onClick={async()=>{
+                setLoading(true)
+                setError('')
+                try {await signInGoogle();navigate('/',{replace:true})}
+                catch(e){setError(e.response?.data?.message || 'Google sign-in did not finish. Please retry or use your password.')}
+                finally{setLoading(false)}
+              }}
+              className="mb-5 w-full rounded-xl bg-white text-gray-900 py-3 font-semibold disabled:opacity-50">
+              Continue with Google</button>}
             {mode === 'login' && (
-              <form onSubmit={handleLogin} className="space-y-4">
+              <form onFocus={warmLogin} onSubmit={handleLogin} className="space-y-4">
                 <div>
                   <label htmlFor="login-email" className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
                     Email Address
@@ -401,7 +395,7 @@ function Auth() {
             )}
 
             {mode === 'register' && (
-              <form onSubmit={handleRegister} className="space-y-4">
+              <form onFocus={warmLogin} onSubmit={handleRegister} className="space-y-4">
                 <div>
                   <label htmlFor="reg-name" className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
                     Full Name
@@ -545,7 +539,7 @@ function Auth() {
             )}
 
             {mode === 'forgot' && (
-              <form onSubmit={handleForgotPassword} className="space-y-4">
+              <form onFocus={warmLogin} onSubmit={handleForgotPassword} className="space-y-4">
                 <div>
                   <label htmlFor="forgot-email" className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
                     Email Address
