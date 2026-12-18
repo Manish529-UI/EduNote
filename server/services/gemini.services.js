@@ -1,4 +1,4 @@
-import { buildPrompt, parseNotes } from "../utils/promptBuilder.js"
+import { buildPrompt, parseNotes, responseJsonSchema } from "../utils/promptBuilder.js"
 
 async function consume(response, groq, emit) {
   if (!response.ok) {
@@ -49,13 +49,18 @@ async function consume(response, groq, emit) {
 export async function generateContent(input, emit, signal) {
   const prompt = buildPrompt(input)
   const env = process.env
+  const primaryGroq = env.GROQ_MODEL || "openai/gpt-oss-120b"
+  const primaryGemini = env.GEMINI_MODEL || "gemini-3.5-flash-lite"
   const attempts = [
     {
       name: "Groq",
+      models: [
+        primaryGroq,
+        primaryGroq === "openai/gpt-oss-120b" ? "openai/gpt-oss-20b" : "openai/gpt-oss-120b",
+      ],
       key: env.GROQ_API_KEY,
       url: "https://api.groq.com/openai/v1/chat/completions",
       body: {
-        model: env.GROQ_MODEL || "llama-3.3-70b-versatile",
         messages: [{ role: "user", content: prompt }],
         stream: true,
         response_format: { type: "json_object" },
@@ -65,14 +70,19 @@ export async function generateContent(input, emit, signal) {
     },
     {
       name: "Gemini",
+      models: [
+        primaryGemini,
+        primaryGemini === "gemini-3.5-flash-lite" ? "gemini-3.6-flash" : "gemini-3.5-flash-lite",
+      ],
       key: env.GEMINI_API_KEY,
-      url:
+      url: (model) =>
         "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(env.GEMINI_MODEL || "gemini-flash-latest") +
+        encodeURIComponent(model) +
         ":streamGenerateContent?alt=sse",
       body: {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
+          responseJsonSchema,
           responseMimeType: "application/json",
           temperature: 0.25,
           maxOutputTokens: 6500,
@@ -80,33 +90,90 @@ export async function generateContent(input, emit, signal) {
       },
     },
   ]
-  for (const { name, key, url, body } of attempts) {
+  const failures = []
+  for (const provider of attempts) {
+    const { name, key, models } = provider
     if (!key) continue
-    signal.throwIfAborted()
-    const start = Date.now()
     const groq = name === "Groq"
-    emit({ type: "provider", name })
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: {
-          "Content-Type": "application/json",
-          ...(groq ? { Authorization: "Bearer " + key } : { "x-goog-api-key": key }),
-        },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(groq ? 30000 : 40000)]),
-      })
-      const result = await consume(response, groq, emit)
-      console.info({ provider: name, ms: Date.now() - start, status: "ok" })
-      return result
-    } catch (e) {
-      console.warn({
-        provider: name,
-        ms: Date.now() - start,
-        status: e.name,
-        http: /^HTTP \d+$/.test(e.message) ? e.message : undefined,
-      })
+    const budget = AbortSignal.timeout(groq ? 30000 : 45000)
+    for (const [index, model] of models.entries()) {
+      signal.throwIfAborted()
+      if (budget.aborted) break
+      const start = Date.now()
+      const url = groq ? provider.url : provider.url(model)
+      const body = groq ? { ...provider.body, model } : provider.body
+      if (groq && model.startsWith("openai/gpt-oss-")) body.reasoning_effort = "low"
+      emit({ type: "provider", name })
+      try {
+        const deadline = AbortSignal.any([
+          signal,
+          budget,
+          index ? budget : AbortSignal.timeout(groq ? 21000 : 27000),
+        ])
+        const send = (payload) =>
+          fetch(url, {
+            method: "POST",
+            body: JSON.stringify(payload),
+            headers: {
+              "Content-Type": "application/json",
+              ...(groq ? { Authorization: "Bearer " + key } : { "x-goog-api-key": key }),
+            },
+            signal: deadline,
+          })
+        let response = await send(body)
+        if (response.status === 400) {
+          // Retry a rejected structured-output option once within the original time budget.
+          await response.body?.cancel()
+          const plain = structuredClone(body)
+          if (groq) delete plain.response_format
+          else delete plain.generationConfig.responseJsonSchema
+          response = await send(plain)
+        }
+        const result = await consume(response, groq, emit)
+        console.info({ provider: name, model, ms: Date.now() - start, status: "ok" })
+        return result
+      } catch (e) {
+        signal.throwIfAborted()
+        const reason = /^HTTP \d+$/.test(e.message)
+          ? e.message
+          : e.name === "TimeoutError"
+            ? "timeout"
+            : e.name === "TypeError"
+              ? "network"
+              : "output"
+        failures.push(reason)
+        console.warn({
+          reason,
+          fields: e.issues?.slice(0, 5).map((i) => [i.path.join("."), i.code]),
+          check: [
+            "Insufficient detail",
+            "Repeated study material",
+            "Missing sequence actions",
+            "Duplicate nodes",
+          ].includes(e.message)
+            ? e.message
+            : undefined,
+          provider: name,
+          model,
+          ms: Date.now() - start,
+          status: e.name,
+          http: /^HTTP \d+$/.test(e.message) ? e.message : undefined,
+        })
+        // Switch models only for availability failures. Never retry credentials or quota errors here.
+        if (!["HTTP 404", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "timeout"].includes(reason))
+          break
+      }
     }
   }
-  throw Object.assign(new Error("Generation failed"), { status: 502 })
+  const hint = failures.includes("output")
+    ? "The AI returned incomplete notes. Try again."
+    : failures.includes("HTTP 429")
+      ? "AI request limit reached. Please retry later."
+      : failures.includes("timeout")
+        ? "AI generation timed out. Please retry."
+        : "AI service unavailable. Please contact support if this continues."
+  throw Object.assign(new Error("Generation failed"), {
+    status: 502,
+    publicMessage: hint + " No credits spent.",
+  })
 }

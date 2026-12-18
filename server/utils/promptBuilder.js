@@ -1,5 +1,6 @@
 import { z } from "zod"
-const text = z.string().trim().min(4).max(2000)
+const text = z.string().trim().min(1).max(8000)
+const prose = text.min(12)
 const list = (min, size = 4) =>
   z
     .array(text.min(size))
@@ -13,26 +14,26 @@ const label = z
   .max(55)
   .regex(/^[\p{L}\p{M}\p{N} .,+()/_-]+$/u)
 const schema = z.object({
-  definition: text.min(60),
-  principles: list(3, 30),
-  steps: list(3, 20),
-  pitfalls: list(2, 25),
+  definition: prose.min(30),
+  principles: list(3, 12),
+  steps: list(3, 6),
+  pitfalls: list(2, 12),
   examples: z
-    .array(z.object({ problem: text, solution: text.min(100) }))
+    .array(z.object({ problem: text, solution: text.min(50) }))
     .min(2)
     .max(4),
   questions: z.object({ short: list(2), long: list(2), diagram: text }),
   revision: z
-    .array(z.object({ term: z.string().trim().min(1).max(60), recall: text.max(240) }))
+    .array(z.object({ term: z.string().trim().min(1).max(60), recall: text.max(600) }))
     .min(4)
     .max(10),
   diagram: z.object({
     type: z.enum(["flowchart", "mindmap", "sequence"]),
     labels: z.array(label).min(3).max(7),
-    messages: z.array(label).max(6).optional(),
+    messages: z.array(label).max(6).nullish(),
   }),
   chart: z.object({
-    title: text.max(120),
+    title: text.max(180),
     type: z.enum(["bar", "line", "pie"]),
     data: z
       .array(z.object({ name: z.string().trim().min(1).max(40), value: z.number().min(0).max(1e12) }))
@@ -44,6 +45,13 @@ const schema = z.object({
       ),
   }),
 })
+
+// Send Gemini the same shape we validate locally, using its supported schema subset.
+export const responseJsonSchema = JSON.parse(
+  JSON.stringify(z.toJSONSchema(schema), (key, value) =>
+    ["$schema", "pattern", "minLength", "maxLength"].includes(key) ? undefined : value,
+  ),
+)
 
 export const buildPrompt = (
   input,
@@ -76,7 +84,39 @@ function mermaid({ type, labels, messages }) {
 }
 
 export function parseNotes(raw) {
-  const n = schema.parse(JSON.parse(raw))
+  const data = JSON.parse(
+    raw
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, ""),
+  )
+  // Models sometimes return an array of solution steps or a numeric string.
+  if (Array.isArray(data?.examples))
+    for (const item of data.examples) {
+      if (Array.isArray(item?.solution) && item.solution.every((x) => typeof x === "string"))
+        item.solution = item.solution.join("\\n")
+    }
+  if (Array.isArray(data?.chart?.data))
+    for (const point of data.chart.data) {
+      if (typeof point?.value === "string" && /^\d+(?:\.\d+)?$/.test(point.value.trim()))
+        point.value = Number(point.value)
+    }
+  for (const field of ["labels", "messages"]) {
+    const labels = data?.diagram?.[field]
+    if (!Array.isArray(labels)) continue
+    data.diagram[field] = labels.map((x) =>
+      typeof x === "string"
+        ? x
+            .replace(/<=|≤/g, " less or equal ")
+            .replace(/>=|≥/g, " greater or equal ")
+            .replace(/==/g, " equals ")
+            .replace(/[?:]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+        : x,
+    )
+  }
+  const n = schema.parse(data)
   if (
     new Set(n.examples.map((x) => x.problem)).size < 2 ||
     new Set(n.revision.map((x) => x.term)).size < 4

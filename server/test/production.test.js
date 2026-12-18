@@ -246,3 +246,62 @@ test("password reset is single use and invalidates existing JWTs", async () => {
     200,
   )
 })
+
+test("complete notes survive concise recall, short steps, JSON fences and comparison labels", () => {
+  const data = structuredClone(example)
+  data.revision[0].recall = "n"
+  data.steps[0] = "Set lo = 0"
+  data.diagram.labels[0] = "low <= high?"
+  data.chart.data[0].value = "3"
+  data.examples[0].solution = [data.examples[0].solution]
+  const parsed = parseNotes("```json\n" + JSON.stringify(data) + "\n```")
+  assert.equal(parsed.charts[0].data[0].value, 3)
+  assert.match(parsed.diagram.data, /less or equal/)
+})
+test("retry unsupported JSON options on 400 within one provider", async () => {
+  const { generateContent } = await import("../services/gemini.services.js")
+  let calls = 0
+  global.fetch = async (url, options) => {
+    calls++
+    return JSON.parse(options.body).response_format
+      ? new Response("", { status: 400 })
+      : fakeStream(true)
+  }
+  const result = await generateContent(
+    { topic: "Binary search" },
+    () => {},
+    new AbortController().signal,
+  )
+  assert.equal(calls, 2)
+  assert.equal(result.notes, content.notes)
+})
+
+test("recover from Groq 404 then Gemini 503 or timeout without relaxing checks", async () => {
+  const { generateContent } = await import("../services/gemini.services.js")
+  for (const failure of ["503", "timeout"]) {
+    const calls = []
+    global.fetch = async (url, options) => {
+      const body = JSON.parse(options.body)
+      calls.push(body.model || url.split("/models/")[1].split(":")[0])
+      if (url.includes("groq")) return new Response("", { status: 404 })
+      if (calls.length === 3) {
+        if (failure === "timeout") throw new DOMException("timeout", "TimeoutError")
+        return new Response("", { status: 503 })
+      }
+      assert.ok(body.generationConfig.responseJsonSchema)
+      return fakeStream(false)
+    }
+    const result = await generateContent(
+      { topic: "Binary search" },
+      () => {},
+      new AbortController().signal,
+    )
+    assert.deepEqual(calls, [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "gemini-3.5-flash-lite",
+      "gemini-3.6-flash",
+    ])
+    assert.equal(result.notes, content.notes)
+  }
+})
