@@ -275,3 +275,33 @@ test("retry unsupported JSON options on 400 within one provider", async () => {
   assert.equal(calls, 2)
   assert.equal(result.notes, content.notes)
 })
+
+test("recover from Groq 404 then Gemini 503 or timeout without relaxing checks", async () => {
+  const { generateContent } = await import("../services/gemini.services.js")
+  for (const failure of ["503", "timeout"]) {
+    const calls = []
+    global.fetch = async (url, options) => {
+      const body = JSON.parse(options.body)
+      calls.push(body.model || url.split("/models/")[1].split(":")[0])
+      if (url.includes("groq")) return new Response("", { status: 404 })
+      if (calls.length === 3) {
+        if (failure === "timeout") throw new DOMException("timeout", "TimeoutError")
+        return new Response("", { status: 503 })
+      }
+      assert.ok(body.generationConfig.responseJsonSchema)
+      return fakeStream(false)
+    }
+    const result = await generateContent(
+      { topic: "Binary search" },
+      () => {},
+      new AbortController().signal,
+    )
+    assert.deepEqual(calls, [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "gemini-3.5-flash-lite",
+      "gemini-3.6-flash",
+    ])
+    assert.equal(result.notes, content.notes)
+  }
+})

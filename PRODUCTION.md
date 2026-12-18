@@ -41,7 +41,7 @@ Base revision `a3430e318d9caab9419ba7275cba3a101d12261c` on main. The changes be
 | `middleware/isAuth.js`, `utils/token.js` | Verify signature, expiration and project through Firebase Admin, require verified Google identity, bind by unique UID. Check legacy JWT algorithm and reset version. Missing credentials return 401. A conflicting email returns 409 and directs the user to password login. |
 | `models/user.model.js`, `controllers/auth.controller.js`, `controllers/user.controller.js` | One 50-credit wallet per new account, password required only for local accounts, single-use reset, compact profile and private revalidation. |
 | `utils/promptBuilder.js` | One prompt and Zod contract across all balances. Require developed principles, ordered steps, edge cases, distinct worked problems, short and long questions, revision rows and a numerical chart. Construct diagrams from restricted labels. |
-| `services/gemini.services.js` | Stream provider SSE, bound size, abort after 30 s on Groq or 40 s on Gemini, parse JSON, validate Mermaid and fall back on failed checks. Log timing and error class without prompts or keys. |
+| `services/gemini.services.js` | Stream provider SSE, bound size, abort after 30 s on Groq or 45 s on Gemini, parse JSON, validate Mermaid and fall back on failed checks. Log timing and error class without prompts or keys. |
 | `controllers/generate.controller.js`, `routes/genrate.route.js` | Input limits, per-account generation rate limit, versioned key, NDJSON events and transaction for guarded debit plus note insert. Preserve original route filename. |
 | `models/notes.model.js`, `controllers/notes.controller.js` | Indexed user-scoped history, cache uniqueness, folders and saved-diagram filters. Restrict edits to folder and diagramSaved. |
 | `controllers/pdf.controller.js` | Lazy PDFKit, owned note lookup, A4 page headers, vector diagram summaries, horizontal comparison bars and revision table. These printable layouts differ from interactive charts. Older diagrams without structured labels use source text. |
@@ -99,7 +99,7 @@ Use the example files in each app. Keep real values outside source control.
 |---|---|
 | Vercel | VITE_SERVER_URL=https://edunote-otd4.onrender.com and Firebase Web values VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_API_KEY. Rebuild on change. |
 | Render | NODE_ENV=production, CLIENT_URL=https://edu-note-sigma.vercel.app, platform PORT, MONGODB_URL with majority writes, JWT_SECRET of 32+ high-entropy characters and FIREBASE_PROJECT_ID matching the browser. Preserve an existing strong JWT secret for continuity. |
-| Render AI | GROQ_API_KEY, GROQ_MODEL, GEMINI_API_KEY, GEMINI_MODEL. Defaults are llama-3.3-70b-versatile and gemini-flash-latest. Verify streaming JSON availability in your account before launch. |
+| Render AI | GROQ_API_KEY, GROQ_MODEL, GEMINI_API_KEY, GEMINI_MODEL. Defaults are openai/gpt-oss-120b and gemini-3.5-flash-lite. On 404, selected 5xx responses or timeout, try one alternate within each provider budget (by default openai/gpt-oss-20b and gemini-3.6-flash). Verify streaming JSON availability in your account before launch. |
 | Render payments | RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and a separate RAZORPAY_WEBHOOK_SECRET. Use a matched test or live set. |
 | Render email | SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS and EMAIL_FROM for recovery. EMAIL_USER and EMAIL_PASS support Gmail. Verify outbound SMTP on the chosen plan. |
 
