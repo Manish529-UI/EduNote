@@ -5,9 +5,9 @@ const FinalResult = lazy(() => import("../components/FinalResult"))
 export default function Notes() {
   const [result, setResult] = useState(null)
   return (
-    <main className="bg-slate-50 text-slate-900 min-h-screen p-4 md:p-8">
-      <div className="max-w-4xl mx-auto">
-        <StudyHeader />
+    <>
+      <StudyHeader />
+      <main className="workspace notes">
         <TopicForm setResult={setResult} />
         {result && (
           <Suspense fallback={<p>Opening note…</p>}>
@@ -24,7 +24,7 @@ export default function Notes() {
             />
           </Suspense>
         )}
-      </div>
-    </main>
+      </main>
+    </>
   )
 }

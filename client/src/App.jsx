@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react"
-import { Navigate, Route, Routes } from "react-router-dom"
+import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { useSelector } from "react-redux"
 import { getCurrentUser, hasSession, signOut } from "./services/api"
 const Home = lazy(() => import("./pages/Home"))
@@ -12,6 +12,10 @@ const Success = lazy(() => import("./pages/PaymentSuccess"))
 const Failure = lazy(() => import("./pages/PaymentFailed"))
 
 export default function App() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
   const user = useSelector((state) => state.user.userData)
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -23,14 +27,14 @@ export default function App() {
     window.addEventListener("focus", sync)
     return () => window.removeEventListener("focus", sync)
   }, [])
-  const loading = <div className="p-8 text-indigo-800">Opening EduNote…</div>
+  const loading = <div className="notice">Opening EduNote…</div>
   const guard = (page) =>
     user ? (
       page
     ) : !hasSession() ? (
       <Navigate to="/auth" replace />
     ) : error ? (
-      <div role="alert" className="p-8">
+      <div role="alert" className="notice">
         Connection interrupted. <button onClick={() => location.reload()}>Retry</button> ·{" "}
         <button onClick={() => signOut().finally(() => location.reload())}>Sign out</button>
       </div>
@@ -40,7 +44,7 @@ export default function App() {
   return (
     <Suspense fallback={loading}>
       <Routes>
-        <Route path="/" element={guard(<Home />)} />
+        <Route path="/" element={<Home />} />
         <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
         <Route path="/login" element={<Navigate to="/auth?mode=login" replace />} />
         <Route path="/register" element={<Navigate to="/auth?mode=register" replace />} />

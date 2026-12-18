@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom"
+import { FiBook, FiArrowUpRight } from "react-icons/fi"
 import { useEffect, useCallback, useState, lazy, Suspense } from "react"
 import { api } from "../services/api"
 import StudyHeader from "../components/StudyHeader"
@@ -71,10 +73,16 @@ export default function History() {
     }
   }
   return (
-    <main className="bg-slate-50 min-h-screen p-4 md:p-8 text-slate-900">
-      <div className="max-w-5xl mx-auto">
-        <StudyHeader />
-        <h1 className="text-2xl font-bold mb-4">Your library</h1>
+    <>
+      <StudyHeader />
+      <main className="workspace history">
+        <div className="kicker">Study archive</div>
+        <div className="row">
+          <h1>Your library</h1>
+          <Link to="/notes" className="btn">
+            + New note
+          </Link>
+        </div>
         {error && (
           <p role="alert" className="text-red-700">
             {error}
@@ -146,23 +154,42 @@ export default function History() {
                 Saved diagrams
               </label>
             </div>
-            {!busy && !notes.length && <p>No matching notes.</p>}
+            {!busy && !notes.length && (
+              <div className="empty">
+                <FiBook />
+                <h2>{filter || saved ? "No matching notes" : "Your first page awaits"}</h2>
+                {filter || saved ? (
+                  <button
+                    className="textlink"
+                    onClick={() => {
+                      setSaved(false)
+                      setFilter("")
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                ) : (
+                  <Link className="textlink" to="/notes">
+                    Create your first note
+                  </Link>
+                )}
+              </div>
+            )}
             {notes.map((n) => (
-              <button
-                key={n._id}
-                disabled={busy}
-                onClick={() => open(n._id)}
-                className="block w-full text-left bg-white rounded-xl border border-slate-200 p-5 mb-3 hover:border-indigo-500"
-              >
-                <strong className="break-words">
-                  {n.diagramSaved ? "★ " : ""}
-                  {n.topic}
-                </strong>
-                <span className="block text-sm text-slate-600">
-                  {[n.folder, n.classLevel, n.examType, new Date(n.createdAt).toLocaleDateString()]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
+              <button key={n._id} disabled={busy} onClick={() => open(n._id)} className="entry">
+                <FiBook />
+                <div>
+                  <strong>
+                    {n.diagramSaved ? "★ " : ""}
+                    {n.topic}
+                  </strong>
+                  <span className="block text-sm text-slate-600">
+                    {[n.folder, n.classLevel, n.examType, new Date(n.createdAt).toLocaleDateString()]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+                <FiArrowUpRight />
               </button>
             ))}
             {more && (
@@ -172,7 +199,7 @@ export default function History() {
             )}
           </>
         )}
-      </div>
-    </main>
+      </main>
+    </>
   )
 }
