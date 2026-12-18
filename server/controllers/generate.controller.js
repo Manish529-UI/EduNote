@@ -97,7 +97,7 @@ export async function generateNotes(req, res) {
         status === 402
           ? "Top up to continue"
           : status === 502
-            ? "Could not validate a complete note. No credits spent. Try again."
+            ? e.publicMessage || "AI service unavailable. No credits spent."
             : "Check your library before retrying.",
     }
     if (!stream) return res.status(status).json(error)

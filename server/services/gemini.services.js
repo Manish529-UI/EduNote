@@ -1,4 +1,4 @@
-import { buildPrompt, parseNotes } from "../utils/promptBuilder.js"
+import { buildPrompt, parseNotes, responseJsonSchema } from "../utils/promptBuilder.js"
 
 async function consume(response, groq, emit) {
   if (!response.ok) {
@@ -73,6 +73,7 @@ export async function generateContent(input, emit, signal) {
       body: {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
+          responseJsonSchema,
           responseMimeType: "application/json",
           temperature: 0.25,
           maxOutputTokens: 6500,
@@ -80,6 +81,7 @@ export async function generateContent(input, emit, signal) {
       },
     },
   ]
+  const failures = []
   for (const { name, key, url, body } of attempts) {
     if (!key) continue
     signal.throwIfAborted()
@@ -87,20 +89,49 @@ export async function generateContent(input, emit, signal) {
     const groq = name === "Groq"
     emit({ type: "provider", name })
     try {
-      const response = await fetch(url, {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: {
-          "Content-Type": "application/json",
-          ...(groq ? { Authorization: "Bearer " + key } : { "x-goog-api-key": key }),
-        },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(groq ? 30000 : 40000)]),
-      })
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(groq ? 30000 : 40000)])
+      const send = (payload) =>
+        fetch(url, {
+          method: "POST",
+          body: JSON.stringify(payload),
+          headers: {
+            "Content-Type": "application/json",
+            ...(groq ? { Authorization: "Bearer " + key } : { "x-goog-api-key": key }),
+          },
+          signal: deadline,
+        })
+      let response = await send(body)
+      if (response.status === 400) {
+        // Retry a rejected structured-output option once within the original time budget.
+        await response.body?.cancel()
+        const plain = structuredClone(body)
+        if (groq) delete plain.response_format
+        else delete plain.generationConfig.responseJsonSchema
+        response = await send(plain)
+      }
       const result = await consume(response, groq, emit)
       console.info({ provider: name, ms: Date.now() - start, status: "ok" })
       return result
     } catch (e) {
+      const reason = /^HTTP \d+$/.test(e.message)
+        ? e.message
+        : e.name === "TimeoutError"
+          ? "timeout"
+          : e.name === "TypeError"
+            ? "network"
+            : "output"
+      failures.push(reason)
       console.warn({
+        reason,
+        fields: e.issues?.slice(0, 5).map((i) => [i.path.join("."), i.code]),
+        check: [
+          "Insufficient detail",
+          "Repeated study material",
+          "Missing sequence actions",
+          "Duplicate nodes",
+        ].includes(e.message)
+          ? e.message
+          : undefined,
         provider: name,
         ms: Date.now() - start,
         status: e.name,
@@ -108,5 +139,15 @@ export async function generateContent(input, emit, signal) {
       })
     }
   }
-  throw Object.assign(new Error("Generation failed"), { status: 502 })
+  const hint = failures.includes("output")
+    ? "The AI returned incomplete notes. Try again."
+    : failures.includes("HTTP 429")
+      ? "AI request limit reached. Please retry later."
+      : failures.includes("timeout")
+        ? "AI generation timed out. Please retry."
+        : "AI service unavailable. Please contact support if this continues."
+  throw Object.assign(new Error("Generation failed"), {
+    status: 502,
+    publicMessage: hint + " No credits spent.",
+  })
 }
