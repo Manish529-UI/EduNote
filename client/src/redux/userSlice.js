@@ -14,6 +14,7 @@ const userSlice = createSlice({
         updateCredits:(state,action)=>{
             if(state.userData){
                 state.userData.credits = action.payload
+                state.userData.isCreditAvailable = action.payload >= 10
             }
         }
     }

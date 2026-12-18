@@ -1,245 +1,131 @@
-import React, { useEffect, useState } from 'react'
-import { motion } from "motion/react"
-import { generateNotes } from '../services/api';
-import { useDispatch } from 'react-redux';
-import { updateCredits } from '../redux/userSlice';
-function TopicForm({ setResult, setLoading, loading, setError }) {
-  const [topic, setTopic] = useState("");
-  const [classLevel, setClassLevel] = useState("");
-  const [examType, setExamType] = useState("");
-  const [revisionMode, setRevisionMode] = useState(false);
-  const [includeDiagram, setIncludeDiagram] = useState(false);
-  const [includeChart, setIncludeChart] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [progressText, setProgressText] = useState("");
+import { useEffect, useRef, useState } from "react"
+import { Link } from "react-router-dom"
+import { useDispatch, useSelector } from "react-redux"
+import { generateNotes, getCurrentUser } from "../services/api"
+import { updateCredits } from "../redux/userSlice"
+
+export default function TopicForm({ setResult }) {
+  const user = useSelector((state) => state.user.userData)
+  const key = "draft-" + user._id
+  const [form, setForm] = useState(
+    () =>
+      JSON.parse(sessionStorage.getItem(key) || "null") || { topic: "", classLevel: "", examType: "" },
+  )
+  const [status, setStatus] = useState("")
+  const [error, setError] = useState("")
+  const [definition, setDefinition] = useState("")
+  const dialog = useRef(null)
+  const active = useRef(null)
   const dispatch = useDispatch()
-
-  const handleSubmit = async () => {
-    if (!topic.trim()) {
-      setError("Please enter the topic")
-      return;
-    }
+  useEffect(() => () => active.current?.abort(), [])
+  function change(event) {
+    const next = { ...form, [event.target.name]: event.target.value }
+    setForm(next)
+    sessionStorage.setItem(key, JSON.stringify(next))
+  }
+  async function submit(event) {
+    event.preventDefault()
+    if (active.current || !form.topic.trim()) return
+    active.current = new AbortController()
+    const { signal } = active.current
     setError("")
-    setLoading(true)
-    setResult(null)
+    setDefinition("")
+    setStatus("Checking your library…")
     try {
-
-      const result = await generateNotes({topic,
-        classLevel,
-        examType,
-        revisionMode,
-        includeDiagram,
-        includeChart})
-        setResult(result.data)
-        setLoading(false)
-        setClassLevel("")
-        setTopic("")
-        setExamType("")
-        setIncludeChart(false)
-        setRevisionMode(false)
-        setIncludeDiagram(false)
-
-        if(typeof result.creditsLeft === "number"){
-          dispatch(updateCredits(result.creditsLeft));
-
-        }
-
-
-    } catch (error) {
-   console.log(error)
-   const serverMsg = error.response?.data?.message || error.response?.data?.error;
-   setError(serverMsg || "Failed to fetch notes from server");
-      setLoading(false)
+      const result = await generateNotes(
+        form,
+        (event) => {
+          if (event.type === "provider") {
+            setStatus("Writing your study guide with " + event.name + "…")
+            setDefinition("")
+          }
+          if (event.type === "definition") {
+            setDefinition(event.text)
+            setStatus("Preparing examples, diagrams and revision…")
+          }
+        },
+        signal,
+      )
+      if (signal.aborted) return
+      setResult({ ...result, topic: form.topic })
+      dispatch(updateCredits(result.creditsLeft))
+      sessionStorage.removeItem(key)
+      if (!result.cached && result.creditsLeft < 10) dialog.current.showModal()
+    } catch (e) {
+      if (signal.aborted) return
+      if ((e.status || e.response?.status) === 402) dialog.current.showModal()
+      else setError(e.response?.data?.message || e.message || "Please try again")
+      getCurrentUser().catch(() => {})
+    } finally {
+      active.current = null
+      setStatus("")
+      setDefinition("")
     }
   }
-
-  useEffect(() => {
-    if (!loading) {
-      setProgress(0);
-      setProgressText("");
-      return;
-    }
-    let value = 0;
-
-    const interval = setInterval(() => {
-      value += Math.random() * 6 + 2;
-
-      if (value >= 94) {
-        value = 94;
-        setProgressText("Almost done…");
-        clearInterval(interval);
-      } else if (value > 65) {
-        setProgressText("Finalizing notes…");
-      } else if (value > 35) {
-        setProgressText("Processing content…");
-      } else {
-        setProgressText("Generating notes…");
-      }
-
-      setProgress(Math.floor(value));
-    }, 400);
-
-    return () => clearInterval(interval);
-  }, [loading]);
-
-
-
-
-
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="
-        rounded-2xl
-        bg-gradient-to-br  from-black/90 via-black/80 to-black/90
-        backdrop-blur-2xl
-        border border-white/10
-        shadow-[0_25px_60px_rgba(0,0,0,0.75)]
-        p-8
-        space-y-6
-        text-white
-      ">
-
-      <input type="text" className=' w-full p-3 rounded-xl
-        bg-white/10 backdrop-blur-lg
-        border border-white/20
-        placeholder-gray-400
-        text-white
-        focus:outline-none focus:ring-2 focus:ring-white/30' placeholder='Enter topic (e.g. Web Development)'
-        onChange={(e) => setTopic(e.target.value)}
-        value={topic}
-      />
-      <input type="text" className=' w-full p-3 rounded-xl
-        bg-white/10 backdrop-blur-lg
-        border border-white/20
-        placeholder-gray-400
-        text-white
-        focus:outline-none focus:ring-2 focus:ring-white/30'
-        placeholder='Class / Level (e.g. Class 10)'
-        onChange={(e) => setClassLevel(e.target.value)}
-        value={classLevel}
-      />
-      <input type="text" className=' w-full p-3 rounded-xl
-        bg-white/10 backdrop-blur-lg
-        border border-white/20
-        placeholder-gray-400
-        text-white
-        focus:outline-none focus:ring-2 focus:ring-white/30'
-        placeholder='Exam Type (e.g. CBSE, JEE, NEET)'
-        onChange={(e) => setExamType(e.target.value)}
-        value={examType}
-      />
-
-      <div className='flex flex-col md:flex-row gap-6'>
-        <Toggle label="Exam Revision Mode" checked={revisionMode} onChange={() => setRevisionMode(!revisionMode)} />
-        <Toggle
-          label="Include Diagram"
-          checked={includeDiagram}
-          onChange={() => setIncludeDiagram(!includeDiagram)}
-        />
-        <Toggle
-          label="Include Charts"
-          checked={includeChart}
-          onChange={() => setIncludeChart(!includeChart)}
-        />
-      </div>
-
-      <motion.button
-      onClick={handleSubmit}
-        whileHover={!loading ? { scale: 1.02 } : {}}
-        whileTap={!loading ? { scale: 0.95 } : {}}
-        disabled={loading}
-        className={`
-    w-full mt-4
-    py-3 rounded-xl
-    font-semibold
-    flex items-center justify-center gap-3
-    transition
-    ${loading
-            ? "bg-gray-300 text-gray-600 cursor-not-allowed"
-            : "bg-gradient-to-br from-white to-gray-200 text-black shadow-[0_15px_35px_rgba(0,0,0,0.4)]"
-          }
-  `}>
-        {loading ? "Generating Notes..." : "Generate Notes"}
-
-      </motion.button>
-
-
-     { loading && 
-     <div className='mt-4 space-y-2'>
-
-      <div className='w-full h-2 rounded-full bg-white/10 overflow-hidden'>
-      <motion.div 
-      initial={{width:0}}
-      animate={{width : `${progress}%`}}
-      transition={{ ease: "easeOut", duration: 0.6 }}
-      className='h-full bg-gradient-to-r from-green-400 via-emerald-400 to-green-500'>
-
-      </motion.div>
-      
-      </div>
-
-      <div className='flex justify-between text-xs text-gray-300'>
-        <span>{progressText}</span>
-        <span>{progress}%</span>
-      </div>
-      <p className='text-xs text-gray-400 text-center'>
-         Generating exam-focused notes... Please don't close or refresh the page.
-      </p>
-
-
-      </div>}
-
-
-
-
-
-    </motion.div>
-  )
-}
-
-
-function Toggle({ label, checked, onChange }) {
-  return (
-    <div className='flex items-center gap-4 cursor-pointer select-none' onClick={onChange}>
-      <motion.div
-        animate={{
-          backgroundColor: checked
-            ? "rgba(34,197,94,0.35)"   // green when ON
-            : "rgba(255,255,255,0.15)" // gray when OFF
-        }}
-        transition={{ duration: 0.25 }}
-        className='relative w-12 h-6 rounded-full
-          border border-white/20
-          backdrop-blur-lg'
-
+    <>
+      <form onSubmit={submit} className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
+        <h1 className="text-2xl font-bold">Create exam notes</h1>
+        <p className="text-slate-600 mt-2 mb-5 text-sm">
+          10 credits per new topic and exam combination. Includes solved examples, diagrams, charts and
+          PDF.
+        </p>
+        <fieldset disabled={Boolean(status)} className="grid sm:grid-cols-2 gap-4">
+          {[
+            ["topic", "Topic", "Binary search", 180],
+            ["classLevel", "Class or level", "Class 12", 80],
+            ["examType", "Exam", "CBSE", 80],
+          ].map(([field, label, placeholder, max]) => (
+            <label key={field} className={field === "topic" ? "sm:col-span-2" : ""}>
+              {label}
+              <input
+                className="block w-full mt-1.5 rounded-lg border border-slate-300 p-3"
+                required={field === "topic"}
+                name={field}
+                placeholder={placeholder}
+                maxLength={max}
+                value={form[field]}
+                onChange={change}
+              />
+            </label>
+          ))}
+          <button
+            className="sm:col-span-2 rounded-lg bg-indigo-700 text-white py-3 disabled:opacity-60"
+            disabled={!form.topic.trim()}
+          >
+            {status || "Generate notes"}
+          </button>
+        </fieldset>
+        {definition && (
+          <p aria-live="polite" className="mt-5 text-slate-700">
+            {definition}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-red-700">
+            {error}
+          </p>
+        )}
+      </form>
+      <dialog
+        ref={dialog}
+        aria-labelledby="balance-title"
+        className="m-auto max-w-sm p-6 rounded-2xl backdrop:bg-slate-950/60"
       >
-        <motion.div
-          layout
-          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-          className=' absolute top-0.5
-            h-5 w-5 rounded-full
-            bg-white
-            shadow-[0_5px_15px_rgba(0,0,0,0.5)]'
-          style={{
-            left: checked ? "1.6rem" : "0.25rem",
-          }}
-
-        >
-
-
-        </motion.div>
-      </motion.div>
-
-      <span className={`text-sm transition-colors ${checked ? "text-green-300" : "text-gray-300"
-        }`}>{label}</span>
-
-    </div>
+        <h2 id="balance-title" className="font-semibold text-xl">
+          You’ve used your credits
+        </h2>
+        <p className="my-4 text-slate-600">
+          Continue with the same full notes, examples and visuals. Your library and exports stay
+          available.
+        </p>
+        <Link to="/pricing" className="block rounded-lg bg-indigo-700 p-3 text-center text-white">
+          Top-up / Pro Pass
+        </Link>
+        <button className="mt-4 w-full" onClick={() => dialog.current.close()}>
+          Back to my notes
+        </button>
+      </dialog>
+    </>
   )
 }
-
-
-
-
-export default TopicForm

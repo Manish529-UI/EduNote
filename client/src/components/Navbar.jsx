@@ -1,10 +1,8 @@
 import React, { useState } from 'react'
 import { AnimatePresence, motion } from "motion/react"
 import logo from "../assets/logo.png"
-import { useDispatch, useSelector } from 'react-redux'
-import axios from 'axios'
-import { serverUrl } from '../App'
-import { setUserData } from '../redux/userSlice'
+import { useSelector } from 'react-redux'
+import {signOut} from '../services/api'
 import { useNavigate } from 'react-router-dom'
 
 function Navbar() {
@@ -13,17 +11,8 @@ function Navbar() {
     const [showCredits,setShowCredits] = useState(false)
     const [showProfile,setShowProfile] = useState(false)
     const navigate = useNavigate()
-    const dispatch = useDispatch()
     const handleSignOut = async () => {
-        try {
-            await axios.get(serverUrl + "/api/auth/logout", { withCredentials: true })
-        } catch (error) {
-            console.error("Sign out error:", error)
-        } finally {
-            localStorage.removeItem("token");
-            dispatch(setUserData(null))
-            navigate("/auth")
-        }
+        try {await signOut()} finally {navigate("/auth")}
     }
     return (
         <motion.div
@@ -87,7 +76,7 @@ function Navbar() {
                     shadow-[0_25px_60px_rgba(0,0,0,0.7)]
                     p-4 text-white'>
                         <h4 className='font-semibold mb-2'>Buy Credits</h4>
-                        <p className='text-sm text-gray-300 mb-4'>Use credits to generate AI notes, diagrams & PDFs.</p>
+                        <p className='text-sm text-gray-300 mb-4'>10 credits per new note. Reopen and export for free.</p>
                         <button onClick={()=>{setShowCredits(false);navigate("/pricing")}} className=' w-full py-2 rounded-lg
                       bg-gradient-to-br from-white to-gray-200
                       text-black font-semibold

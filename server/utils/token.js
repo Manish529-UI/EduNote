@@ -1,11 +1,3 @@
 import jwt from "jsonwebtoken"
-
-export const getToken = async (userId) => {
-    try {
-        const token = jwt.sign({userId} ,process.env.JWT_SECRET , {expiresIn:"7d"}  )
-        return token
-       
-    } catch (error) {
-        console.log(error)
-    }
-}
+export const getToken = (userId, version = 0) =>
+  jwt.sign({ userId, version }, process.env.JWT_SECRET, { algorithm: "HS256", expiresIn: "7d" })

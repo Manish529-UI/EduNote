@@ -1,86 +1,44 @@
+import { useEffect, useState } from "react"
+import DOMPurify from "dompurify"
+import mermaid from "mermaid"
 
-import React, { useEffect, useRef } from 'react'
-import mermaid from 'mermaid'
-
-mermaid.initialize({
-    startOnLoad:false,
-    theme:"default"
-})
-
-const cleanMermaidChart = (diagram) => {
-  if (!diagram) return "";
-
-  let clean = diagram
-    .replace(/\r\n/g, "\n")
-    .trim();
-
-  if (!clean.startsWith("graph")) {
-    clean = `graph TD\n${clean}`;
-  }
-
-  return clean;
-};
-
-const autoFixNodes = (diagram) => {
-  let index = 0;
-  const used = new Map();
-
-  return diagram.replace(/\[(.*?)\]/g, (match, label) => {
-    // normalize label for key
-    const key = label.trim();
-
-    // reuse same node if label already seen
-    if (used.has(key)) {
-      return used.get(key);
+mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false })
+export default function MermaidSetup({ diagram }) {
+  const [url, setUrl] = useState("")
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true,
+      src
+    async function render() {
+      if (
+        typeof diagram !== "string" ||
+        diagram.length > 4000 ||
+        !/^(graph |flowchart |sequenceDiagram|mindmap)/.test(diagram) ||
+        /%%|<|\bclick\b|https?:/i.test(diagram)
+      )
+        throw new Error("Unsupported diagram")
+      await mermaid.parse(diagram)
+      const { svg } = await mermaid.render("study-" + crypto.randomUUID(), diagram)
+      if (!active) return
+      const safe = DOMPurify.sanitize(svg, {
+        USE_PROFILES: { svg: true, svgFilters: true },
+        FORBID_TAGS: ["foreignObject", "image", "a", "script"],
+      })
+      src = URL.createObjectURL(new Blob([safe], { type: "image/svg+xml" }))
+      setUrl(src)
     }
-
-    index++;
-    const id = `N${index}`;
-    const node = `${id}["${key}"]`;
-
-    used.set(key, node);
-    return node;
-  });
-};
-
-
-
-function MermaidSetup({diagram}) {
-const containerRef = useRef(null)
-
-useEffect(() => {
-    if (!diagram || !containerRef.current) return;
-
-    const renderDiagram = async () => {
-      try {
-        containerRef.current.innerHTML = "";
-
-        const uniqueId = `mermaid-${Math.random()
-          .toString(36)
-          .substring(2, 9)}`;
-
-        // ✅ sanitize before render
-        const safeChart = autoFixNodes(cleanMermaidChart(diagram));
-
-        const { svg } = await mermaid.render(uniqueId, safeChart);
-
-        containerRef.current.innerHTML = svg;
-      } catch (error) {
-        console.error("Mermaid render failed:", error);
-      }
-    };
-
-    renderDiagram();
-  }, [diagram]);
-
-
-
-
-  return (
-    <div className='bg-white border rounded-lg p-4 overflow-x-auto'>
-      <div ref={containerRef}/>
-    </div>
+    render().catch(() => {
+      if (active) setFailed(true)
+    })
+    return () => {
+      active = false
+      if (src) URL.revokeObjectURL(src)
+    }
+  }, [diagram])
+  if (failed) return <pre className="whitespace-pre-wrap">{String(diagram)}</pre>
+  return url ? (
+    <img src={url} className="w-full max-h-[550px] object-contain" alt="Concept diagram" />
+  ) : (
+    <p>Drawing diagram…</p>
   )
 }
-
-export default MermaidSetup
