@@ -13,6 +13,7 @@ const components = {
 }
 export default function FinalResult({ result, topic, noteId }) {
   const [quick, setQuick] = useState(false)
+  const [downloaded, setDownloaded] = useState(false)
   const [pdf, setPdf] = useState("")
   const full = typeof result === "string" ? result : result?.notes
   const questions = result?.questions
@@ -21,7 +22,7 @@ export default function FinalResult({ result, topic, noteId }) {
       <div className="flex flex-wrap gap-4 items-center">
         <h1 className="text-2xl font-bold mr-auto">{topic}</h1>
         {!!result?.revisionPoints?.length && (
-          <button className="text-indigo-700" onClick={() => setQuick(!quick)}>
+          <button aria-pressed={quick} className="text-indigo-700" onClick={() => setQuick(!quick)}>
             {quick ? "Full notes" : "Quick revision"}
           </button>
         )}
@@ -29,9 +30,11 @@ export default function FinalResult({ result, topic, noteId }) {
           disabled={pdf === "busy"}
           className="bg-indigo-700 text-white rounded-lg px-4 py-2"
           onClick={async () => {
+            setDownloaded(false)
             setPdf("busy")
             try {
               await downloadPdf(noteId)
+              setDownloaded(true)
               setPdf("")
             } catch {
               setPdf("Please retry your download.")
@@ -41,6 +44,7 @@ export default function FinalResult({ result, topic, noteId }) {
           {pdf === "busy" ? "Preparing…" : "Download PDF"}
         </button>
       </div>
+      {downloaded && <p role="status">PDF download started</p>}
       {pdf && pdf !== "busy" && <p role="alert">{pdf}</p>}
       {!quick && (
         <Markdown skipHtml components={components}>

@@ -1,3 +1,4 @@
+import ClickFeedback from "./components/ClickFeedback"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { useSelector } from "react-redux"
@@ -14,7 +15,7 @@ const Failure = lazy(() => import("./pages/PaymentFailed"))
 export default function App() {
   const { pathname } = useLocation()
   useEffect(() => {
-    window.scrollTo(0, 0)
+    window.scrollTo({ top: 0, behavior: "instant" })
   }, [pathname])
   const user = useSelector((state) => state.user.userData)
   const [error, setError] = useState(false)
@@ -42,20 +43,23 @@ export default function App() {
       loading
     )
   return (
-    <Suspense fallback={loading}>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
-        <Route path="/login" element={<Navigate to="/auth?mode=login" replace />} />
-        <Route path="/register" element={<Navigate to="/auth?mode=register" replace />} />
-        <Route path="/reset-password/:token" element={<ResetPassword />} />
-        <Route path="/history" element={guard(<History />)} />
-        <Route path="/notes" element={guard(<Notes />)} />
-        <Route path="/pricing" element={guard(<Pricing />)} />
-        <Route path="/payment-success" element={guard(<Success />)} />
-        <Route path="/payment-failed" element={guard(<Failure />)} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+    <>
+      <ClickFeedback />
+      <Suspense fallback={loading}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
+          <Route path="/login" element={<Navigate to="/auth?mode=login" replace />} />
+          <Route path="/register" element={<Navigate to="/auth?mode=register" replace />} />
+          <Route path="/reset-password/:token" element={<ResetPassword />} />
+          <Route path="/history" element={guard(<History />)} />
+          <Route path="/notes" element={guard(<Notes />)} />
+          <Route path="/pricing" element={guard(<Pricing />)} />
+          <Route path="/payment-success" element={guard(<Success />)} />
+          <Route path="/payment-failed" element={guard(<Failure />)} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </>
   )
 }

@@ -25,7 +25,7 @@ function RechartSetUp({ charts }) {
       c.data.every((p) => typeof p?.name === "string" && Number.isFinite(p.value) && p.value >= 0),
   )
   if (!charts.length) return <p>Chart data unavailable.</p>
-  const COLORS = ["#21543f", "#93ae91", "#cc862c", "#ef4444", "#06b6d4"]
+  const COLORS = ["#5967fa", "#a679fa", "#ff994d", "#ff6775", "#06b6d4"]
 
   const renderChart = (chart) => {
     switch (chart.type) {
@@ -48,7 +48,7 @@ function RechartSetUp({ charts }) {
             <XAxis dataKey="name" />
             <YAxis />
             <Tooltip />
-            <Line type="monotone" dataKey="value" stroke="#21543f" strokeWidth={3} />
+            <Line type="monotone" dataKey="value" stroke="#5967fa" strokeWidth={3} />
           </LineChart>
         )
       case "pie":
@@ -79,7 +79,7 @@ function RechartSetUp({ charts }) {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="plots space-y-8">
       {charts.map((chart, index) => (
         <div key={index} className="border border-gray-200 rounded-xl p-4 bg-white">
           <h4 className="font-semibold text-gray-800 mb-3">{chart.title}</h4>

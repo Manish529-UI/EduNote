@@ -10,6 +10,7 @@ export default function History() {
   const [folder, setFolder] = useState("")
   const [filter, setFilter] = useState("")
   const [saved, setSaved] = useState(false)
+  const [feedback, setFeedback] = useState("")
   const [busy, setBusy] = useState(true)
   const [more, setMore] = useState(false)
   const [error, setError] = useState("")
@@ -44,6 +45,7 @@ export default function History() {
   async function open(id) {
     setBusy(true)
     setError("")
+    setFeedback("")
     try {
       const { data } = await api.get("/api/notes/" + id)
       setNote(data)
@@ -57,10 +59,20 @@ export default function History() {
   async function save(patch) {
     setBusy(true)
     setError("")
+    setFeedback("")
     try {
       const { data } = await api.patch("/api/notes/" + note._id, patch)
       setNotes((list) => list.map((n) => (n._id === note._id ? data : n)))
       setNote({ ...note, ...data })
+      setFeedback(
+        patch.folder !== undefined
+          ? data.folder
+            ? "Saved in " + data.folder
+            : "Folder removed"
+          : data.diagramSaved
+            ? "Diagram added to saved diagrams"
+            : "Diagram removed from saved diagrams",
+      )
       if (patch.folder !== undefined) {
         setFilter("")
         setFolder(data.folder)
@@ -125,6 +137,7 @@ export default function History() {
                 </button>
               )}
             </fieldset>
+            {feedback && <p role="status">{feedback}</p>}
             <Suspense fallback={<p>Opening…</p>}>
               <FinalResult result={note.content} topic={note.topic} noteId={note._id} />
             </Suspense>

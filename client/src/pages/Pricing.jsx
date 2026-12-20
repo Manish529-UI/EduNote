@@ -65,12 +65,13 @@ function Pricing() {
 
   const handlePaying = async (amount) => {
     try {
+      setMessage("")
       setPayingAmount(amount)
       setPaying(true)
 
       const loaded = await loadRazorpayScript()
       if (!loaded) {
-        alert("Failed to load Razorpay. Check your internet connection.")
+        setMessage("Could not load Razorpay. Check your connection and try again.")
         setPaying(false)
         return
       }
@@ -119,7 +120,7 @@ function Pricing() {
           },
         },
         theme: {
-          color: "#184835",
+          color: "#5059ee",
         },
       }
 
@@ -147,8 +148,9 @@ function Pricing() {
             ["Starter", 100, 50],
             ["Study pack", 200, 120],
             ["Pro Pass", 500, 300],
-          ].map(([name, amount, credits]) => (
+          ].map(([name, amount, credits], index) => (
             <section key={name}>
+              <img width="86" height="86" src={"/covers/subject-" + index + ".webp"} alt="" />
               <h2>{name}</h2>
               <strong>₹{amount}</strong>
               <p>{credits} credits</p>
