@@ -4,6 +4,8 @@ import { useDispatch, useSelector } from "react-redux"
 import { generateNotes, getCurrentUser } from "../services/api"
 import { updateCredits } from "../redux/userSlice"
 
+const topics = ["Atomic structure", "Photosynthesis", "Quadratic equations"]
+
 export default function TopicForm({ setResult }) {
   const user = useSelector((state) => state.user.userData)
   const key = "draft-" + user._id
@@ -11,6 +13,7 @@ export default function TopicForm({ setResult }) {
     () =>
       JSON.parse(sessionStorage.getItem(key) || "null") || { topic: "", classLevel: "", examType: "" },
   )
+  const subject = Math.max(0, topics.indexOf(form.topic))
   const [status, setStatus] = useState("")
   const [error, setError] = useState("")
   const [definition, setDefinition] = useState("")
@@ -18,8 +21,8 @@ export default function TopicForm({ setResult }) {
   const active = useRef(null)
   const dispatch = useDispatch()
   useEffect(() => () => active.current?.abort(), [])
-  function change(event) {
-    const next = { ...form, [event.target.name]: event.target.value }
+  function change({ name, value }) {
+    const next = { ...form, [name]: value }
     setForm(next)
     sessionStorage.setItem(key, JSON.stringify(next))
   }
@@ -66,7 +69,8 @@ export default function TopicForm({ setResult }) {
     <>
       <div className="kicker">New study guide</div>
       <form onSubmit={submit} className="editor">
-        <h1 className="text-2xl font-bold">Create exam notes</h1>
+        <img alt="" key={subject} src={"/covers/subject-" + subject + ".webp"} />
+        <h1>Create exam notes</h1>
         <p className="text-slate-600 mt-2 mb-5 text-sm">
           Each new guide costs 10 credits. Saved guides open for free.
         </p>
@@ -86,10 +90,23 @@ export default function TopicForm({ setResult }) {
                 placeholder={placeholder}
                 maxLength={max}
                 value={form[field]}
-                onChange={change}
+                onChange={(e) => change(e.target)}
               />
             </label>
           ))}
+          <div className="suggestions sm:col-span-2">
+            <span>Try a topic</span>
+            {topics.map((topic) => (
+              <button
+                type="button"
+                key={topic}
+                aria-pressed={form.topic === topic}
+                onClick={() => change({ name: "topic", value: topic })}
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
           <button className="sm:col-span-2 btn" disabled={!form.topic.trim()}>
             {status || "Generate notes"}
           </button>
@@ -114,11 +131,11 @@ export default function TopicForm({ setResult }) {
         <h2 id="balance-title" className="font-semibold text-xl">
           You’ve used your credits
         </h2>
-        <p className="my-4 text-slate-600">
+        <p className="my-4">
           Continue with the same full notes, examples and visuals. Your library and exports stay
           available.
         </p>
-        <Link to="/pricing" className="block rounded-lg bg-indigo-700 p-3 text-center text-white">
+        <Link to="/pricing" className="btn">
           Top-up / Pro Pass
         </Link>
         <button className="mt-4 w-full" onClick={() => dialog.current.close()}>

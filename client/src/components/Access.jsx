@@ -1,4 +1,4 @@
-import { Brand } from "./StudyHeader"
+import { Brand, Theme } from "./StudyHeader"
 import { FiEye, FiEyeOff } from "react-icons/fi"
 export function Password({ label, value, update, visible, toggle, existing = false }) {
   return (
@@ -28,13 +28,18 @@ export default function Access({ title, children }) {
   return (
     <main className="access">
       <section>
-        <Brand />
+        <header className="bar">
+          <Brand />
+          <Theme />
+        </header>
         <div>
           <h1>{title}</h1>
           {children}
         </div>
       </section>
-      <aside aria-hidden="true" />
+      <aside aria-hidden="true">
+        <img src="/covers/0.webp" alt="" />
+      </aside>
     </main>
   )
 }

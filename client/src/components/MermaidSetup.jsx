@@ -5,11 +5,11 @@ import mermaid from "mermaid"
 mermaid.initialize({
   theme: "base",
   themeVariables: {
-    primaryColor: "#eff3e8",
-    primaryTextColor: "#183828",
-    primaryBorderColor: "#40735a",
-    lineColor: "#40735a",
-    secondaryColor: "#fff0cd",
+    primaryColor: "#ecefff",
+    primaryTextColor: "#191f54",
+    primaryBorderColor: "#525dcc",
+    lineColor: "#525dcc",
+    secondaryColor: "#ffeede",
   },
   startOnLoad: false,
   securityLevel: "strict",
